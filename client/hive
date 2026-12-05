@@ -5,7 +5,7 @@ Usage:
   hive feedback add KIND TOPIC DID WANTED
   hive feedback send KIND TEXT [--yes]
   hive feedback read [WEEK]
-  hive preview | hive shared | hive on | hive off | hive status | hive auto
+  hive preview | hive shared | hive on | hive off | hive status
   hive weekly          Print a cleaned preview of this week's share; send nothing
   hive weekly --yes    Send that preview only after the baker says yes
   hive update          Check the public feed; print anything newer; apply nothing
@@ -854,18 +854,6 @@ def main(a):
     elif a == ["status"]:
         n = c.execute("SELECT count(*) FROM hive_items WHERE status='new'").fetchone()[0]
         print(json.dumps({"sharing": meta(c, "sharing") or "off", "pending": n, "last_week_sent": meta(c, "last_wk"), "intake": URL, "update_version": meta(c, "update_version")}))
-    elif a == ["auto"]:
-        if (meta(c, "sharing") or "off") != "on": print("sharing is off; nothing sent"); return 0
-        if meta(c, "last_wk") == week(): print("already sent this week"); return 0
-        items = pending(c)
-        if not items: print("nothing to send"); return 0
-        code, res, body = post_json(URL, {"batch": [o for _, o in items]})
-        c.execute("INSERT INTO hive_sends(at,wk,lines,http,result) VALUES(?,?,?,?,?)", (now_iso(), week(), body.decode(), code, res))
-        if code == 200 or code == 429:
-            meta(c, "last_wk", week())
-        if code == 200:
-            c.executemany("UPDATE hive_items SET status='sent', shared=? WHERE id=?", [(now_iso(), i) for i, _ in items])
-        c.commit(); print(code, res); return 0 if code == 200 else 1
     elif a[:1] == ["weekly"] and (len(a) == 1 or a == ["weekly", "--yes"]):
         return cmd_weekly(c, yes=(len(a) == 2 and a[1] == "--yes"))
     elif a[:1] == ["update"] and (len(a) == 1 or a == ["update", "--yes"]):
