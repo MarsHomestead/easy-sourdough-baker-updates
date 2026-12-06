@@ -27,15 +27,15 @@ def repo_slug(val):
 def default_db():
     if os.environ.get("HIVE_DB"):
         return os.environ["HIVE_DB"]
-    if os.environ.get("PMEM_DB"):
-        return os.environ["PMEM_DB"]
     try:
         here = os.path.dirname(os.path.abspath(os.path.realpath(sys.argv[0])))
     except Exception:
         here = ""
     if os.path.basename(here) == "hive-mind":
         return os.path.join(here, "sourdough-hive.db")
-    return os.path.expanduser("~/memory/sourdough-brain.db")
+    path = os.path.expanduser("~/hive-mind/sourdough-hive.db")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    return path
 
 DB = default_db()
 URL = os.environ.get("HIVE_URL", "https://sourdough-hive-intake.marshomestead.workers.dev/")
