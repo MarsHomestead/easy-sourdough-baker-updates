@@ -409,6 +409,12 @@ def cmd_update(c, yes=False):
         try: paths = list(json.loads(manifest))
         except Exception: paths = []
     if not paths: paths = ["GUIDE.md", "INSTRUCTIONS.md"]
+    coach_dest = coaching_write_dir()
+    if coach_dest:
+        try:
+            os.makedirs(coach_dest, exist_ok=True)
+        except OSError:
+            coach_dest = None
     for name in paths:
         if not isinstance(name, str) or ".." in name or name.startswith("/"): continue
         rel = name if name.startswith("coaching/") else "coaching/" + name
@@ -422,6 +428,13 @@ def cmd_update(c, yes=False):
             continue
         c.execute("INSERT OR REPLACE INTO hive_coaching(path, content, version, fetched) VALUES(?,?,?,?)",
                   (rel, content, version, fetched))
+        if coach_dest:
+            out = os.path.join(coach_dest, os.path.basename(rel))
+            try:
+                with open(out, "w", encoding="utf-8") as f:
+                    f.write(content)
+            except OSError:
+                skip_notes.append(f"Could not save {rel} onto disk.")
     apply_templates(c, version, fetched, skip_notes, skipped_files)
     if not skipped_files:
         meta(c, "update_version", version)
@@ -437,6 +450,18 @@ def cmd_update(c, yes=False):
             print(msg)
     return 0
 
+
+def coaching_write_dir():
+    env = os.environ.get("HIVE_COACHING")
+    if env:
+        return env
+    try:
+        here = os.path.dirname(os.path.abspath(os.path.realpath(sys.argv[0])))
+    except Exception:
+        here = ""
+    if os.path.basename(here) == "hive-mind":
+        return os.path.join(here, "coaching")
+    return None
 
 def templates_write_dir():
     env = os.environ.get("HIVE_TEMPLATES")
