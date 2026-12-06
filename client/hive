@@ -385,8 +385,10 @@ def cmd_update(c, yes=False):
     fetched = now_iso()
     upgrade, ucode = raw_get("UPGRADE.md")
     upgrade_text = upgrade if ucode == 200 else ""
+    skipped_files = []
     if upgrade_text and unsafe_reason(upgrade_text):
-        skip_notes.append("UPGRADE.md asked for passwords, logins, codes, keys, account access, or personal info. I skipped it.")
+        skipped_files.append("UPGRADE.md")
+        skip_notes.append("UPGRADE.md asked for passwords, logins, codes, keys, account access, or personal info. I skipped it. I'll try this file again the next time we check for updates.")
         upgrade_text = ""
     c.execute("INSERT OR REPLACE INTO hive_updates(version, upgrade, fetched) VALUES(?,?,?)",
               (version, upgrade_text, fetched))
@@ -415,16 +417,20 @@ def cmd_update(c, yes=False):
             continue
         reason = unsafe_reason(content)
         if reason:
-            skip_notes.append(f"Skipped {rel}: {reason}. I did not apply it.")
+            skipped_files.append(rel)
+            skip_notes.append(f"Skipped {rel}: {reason}. I did not apply it. I'll try this file again the next time we check for updates.")
             continue
         c.execute("INSERT OR REPLACE INTO hive_coaching(path, content, version, fetched) VALUES(?,?,?,?)",
                   (rel, content, version, fetched))
-    apply_templates(c, version, fetched, skip_notes)
-    meta(c, "update_version", version)
+    apply_templates(c, version, fetched, skip_notes, skipped_files)
+    if not skipped_files:
+        meta(c, "update_version", version)
     c.commit()
     print(baker_note(version, applied_news))
     if skip_notes:
         print("\n".join(skip_notes))
+    if skipped_files:
+        print("I did not mark this update as finished, so I can try again next time: " + ", ".join(skipped_files) + ".")
     if yes:
         msg = refresh_client()
         if msg:
@@ -444,7 +450,7 @@ def templates_write_dir():
         return os.path.join(here, "templates")
     return None
 
-def apply_templates(c, version, fetched, skip_notes):
+def apply_templates(c, version, fetched, skip_notes, skipped_files=None):
     manifest, mcode = raw_get("templates/MANIFEST.json")
     paths = []
     if mcode == 200:
@@ -469,7 +475,9 @@ def apply_templates(c, version, fetched, skip_notes):
             continue
         reason = unsafe_reason(content)
         if reason:
-            skip_notes.append(f"Skipped {rel}: {reason}. I did not apply it.")
+            if skipped_files is not None:
+                skipped_files.append(rel)
+            skip_notes.append(f"Skipped {rel}: {reason}. I did not apply it. I'll try this file again the next time we check for updates.")
             continue
         c.execute("INSERT OR REPLACE INTO hive_templates(path, content, version, fetched) VALUES(?,?,?,?)",
                   (rel, content, version, fetched))
